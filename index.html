@@ -400,6 +400,13 @@
     return { isHangul: false, cho: char, jong: '', full: char };
   }
 
+  function makeEl(tag, className, text) {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
   // 화면 렌더링
   function renderQuiz() {
     const item = quizList[currentIndex];
@@ -439,21 +446,22 @@
       const card = document.createElement('div');
       card.className = `syllable-card stage-${currentStage}`;
 
-      if (currentStage === 1) {
-        card.innerHTML = `
-          <div class="cho-box">${info.cho}</div>
-          <div class="jong-box"><span style="color:#cbd5e1;">?</span></div>
-        `;
-      } else if (currentStage === 2) {
-        const jongDisplay = info.jong 
-          ? info.jong 
-          : `<span class="jong-none">받침 없음</span>`;
-        card.innerHTML = `
-          <div class="cho-box">${info.cho}</div>
-          <div class="jong-box">${jongDisplay}</div>
-        `;
+      // 입력 글자는 textContent로만 넣어 특수문자(<, & 등)가 화면을 깨뜨리지 않도록 함
+      if (currentStage === 3) {
+        card.appendChild(makeEl('div', 'full-char', info.full));
       } else {
-        card.innerHTML = `<div class="full-char">${info.full}</div>`;
+        card.appendChild(makeEl('div', 'cho-box', info.cho));
+        const jongBox = makeEl('div', 'jong-box');
+        if (currentStage === 1) {
+          const q = makeEl('span', '', '?');
+          q.style.color = '#cbd5e1';
+          jongBox.appendChild(q);
+        } else if (info.jong) {
+          jongBox.textContent = info.jong;
+        } else {
+          jongBox.appendChild(makeEl('span', 'jong-none', '받침 없음'));
+        }
+        card.appendChild(jongBox);
       }
 
       container.appendChild(card);
@@ -484,9 +492,22 @@
   }
 
   // 효과음(딩동댕) + 한국어 음성 읽기 (TTS)
+  // 오디오 컨텍스트는 하나만 만들어 재사용 (매번 새로 만들면 브라우저 개수 제한에 걸려 소리가 끊김)
+  let audioCtx = null;
+  function getAudioContext() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+
   function playChimeAndSpeak() {
     try {
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = getAudioContext();
+      if (!ctx) throw new Error('no audio');
       const notes = [523.25, 659.25, 783.99]; // 도, 미, 솔
       notes.forEach((freq, idx) => {
         const osc = ctx.createOscillator();
